@@ -23,14 +23,15 @@ jobs:
           distribution: 'temurin'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: ''
 
-      - name: Accept Android SDK licenses and install SDK components
+      - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" || true
-          sdkmanager "platforms;android-37.0" || sdkmanager "platforms;android-37" || true
-          sdkmanager "build-tools;37.0.0" || sdkmanager "build-tools;36.0.0" || true
+          sdkmanager --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -58,21 +59,19 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Verify Gradle configuration and run unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+      - name: Run unit tests and build Debug APK
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
 
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
-
-      - name: Verify APK signature and metadata
+      - name: Verify APK signature and package
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$APK"
           ls -lh "$APK"
-          APKSIGNER="$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort -V | tail -n 1)"
-          if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --verbose "$APK"
-          fi
+          SDK_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          APKSIGNER="$SDK_DIR/build-tools/37.0.0/apksigner"
+          AAPT2="$SDK_DIR/build-tools/37.0.0/aapt2"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$AAPT2" dump badging "$APK" | head -n 5
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
