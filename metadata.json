@@ -1,0 +1,6 @@
+{
+  "name": "JNSP",
+  "description": "3D superhero action game. Play as Masked Hero across Mega City, Dark World, and Power Island with flight, 8 powers, missions, upgrades, and the Shadow Warrior boss battle.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
