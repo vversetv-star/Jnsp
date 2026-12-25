@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -22,11 +25,21 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Accept Android SDK licenses and install SDK components
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" || true
+          sdkmanager "platforms;android-37.0" || sdkmanager "platforms;android-37" || true
+          sdkmanager "build-tools;37.0.0" || sdkmanager "build-tools;36.0.0" || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Prepare debug keystore
         run: |
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
+              tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
             else
               keytool -genkeypair -v -keystore debug.keystore \
                 -storepass android -alias androiddebugkey -keypass android \
@@ -34,6 +47,7 @@ jobs:
                 -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey
 
       - name: Prepare .env for Secrets plugin
         run: |
@@ -44,12 +58,37 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      - name: Verify Gradle configuration and run unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Verify APK signature and metadata
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          ls -lh "$APK"
+          APKSIGNER="$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort -V | tail -n 1)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose "$APK"
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: JNSP-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 30
+
+      - name: Publish direct-download APK release
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: JNSP Latest Android APK
+          body: Download `app-debug.apk` directly on your Android phone and tap to install.
+          files: app/build/outputs/apk/debug/app-debug.apk
+          prerelease: false
+          make_latest: "true"

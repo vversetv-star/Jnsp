@@ -3,6 +3,7 @@ package com.example.game.engine
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.util.Log
 import com.example.game.model.WorldId
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -80,6 +81,11 @@ class GameRenderer(
             GLES20.glAttachShader(it, vs)
             GLES20.glAttachShader(it, fs)
             GLES20.glLinkProgram(it)
+            val linkStatus = IntArray(1)
+            GLES20.glGetProgramiv(it, GLES20.GL_LINK_STATUS, linkStatus, 0)
+            if (linkStatus[0] == 0) {
+                Log.e("GameRenderer", "Program link failed: ${GLES20.glGetProgramInfoLog(it)}")
+            }
         }
         uMvp = GLES20.glGetUniformLocation(program, "uMvp")
         uModel = GLES20.glGetUniformLocation(program, "uModel")
@@ -463,6 +469,11 @@ class GameRenderer(
         val shader = GLES20.glCreateShader(type)
         GLES20.glShaderSource(shader, src)
         GLES20.glCompileShader(shader)
+        val status = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            Log.e("GameRenderer", "Shader compile failed: ${GLES20.glGetShaderInfoLog(shader)}")
+        }
         return shader
     }
 
@@ -477,7 +488,7 @@ class GameRenderer(
             void main() {
                 vec4 worldPos = uModel * vec4(aPos, 1.0);
                 vWorldPos = worldPos.xyz;
-                vNormal = normalize(mat3(uModel) * aNorm);
+                vNormal = normalize((uModel * vec4(aNorm, 0.0)).xyz);
                 gl_Position = uMvp * vec4(aPos, 1.0);
             }
         """
@@ -502,7 +513,7 @@ class GameRenderer(
                     vec3 hemi = mix(vec3(0.22, 0.24, 0.32), vec3(0.75, 0.82, 0.96), n.y * 0.5 + 0.5);
                     vec3 viewDir = normalize(uCamPos - vWorldPos);
                     vec3 halfVec = normalize(sunDir + viewDir);
-                    float spec = pow(max(dot(n, halfVec), 0.0), 20.0) * 0.22;
+                    float spec = pow(max(dot(n, halfVec), 0.0001), 20.0) * 0.22;
                     lit = uColor.rgb * (hemi * 0.72 + diff * 0.65) + vec3(spec) + uEmissive;
                 }
                 float dist = length(vWorldPos - uCamPos);
